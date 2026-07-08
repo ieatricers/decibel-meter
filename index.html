@@ -1,0 +1,507 @@
+<title>Decibel Meter</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-edge: #232a34;
+    --ink: #e6edf3;
+    --ink-dim: #8b98a6;
+    --ink-faint: #56606c;
+    --accent: #38bdf8;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background:
+      radial-gradient(120% 80% at 50% -10%, #17202b 0%, var(--bg) 55%);
+    color: var(--ink);
+    font-family: var(--sans);
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .wrap {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 24px 20px 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 8px;
+  }
+  header h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+  }
+  .status {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    color: var(--ink-faint);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--ink-faint);
+    transition: background .2s, box-shadow .2s;
+  }
+  .status.live .dot {
+    background: var(--red);
+    box-shadow: 0 0 10px var(--red);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) {
+    .status.live .dot { animation: none; }
+  }
+
+  /* Readout */
+  .readout {
+    background: var(--panel);
+    border: 1px solid var(--panel-edge);
+    border-radius: 18px;
+    padding: 26px 22px 22px;
+    text-align: center;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.03), 0 12px 30px rgba(0,0,0,.35);
+  }
+  .value {
+    font-family: var(--mono);
+    font-weight: 600;
+    font-size: 92px;
+    line-height: 0.9;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-faint);
+    transition: color .12s linear, text-shadow .12s linear;
+  }
+  .unit {
+    font-family: var(--mono);
+    font-size: 22px;
+    color: var(--ink-dim);
+    margin-left: 6px;
+    letter-spacing: 0.02em;
+  }
+  .zone-label {
+    margin-top: 12px;
+    font-size: 12px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    min-height: 15px;
+    transition: color .2s;
+  }
+
+  /* Meter bar */
+  .meter {
+    position: relative;
+    height: 16px;
+    margin-top: 20px;
+    border-radius: 8px;
+    background: #0b0f14;
+    border: 1px solid var(--panel-edge);
+    overflow: hidden;
+  }
+  .meter-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 7px 0 0 7px;
+    background: var(--green);
+    transition: width .1s linear, background .2s linear;
+  }
+  .ticks {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--ink-faint);
+    letter-spacing: 0.05em;
+  }
+
+  /* Stats */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .stat {
+    background: var(--panel);
+    border: 1px solid var(--panel-edge);
+    border-radius: 12px;
+    padding: 14px 8px;
+    text-align: center;
+  }
+  .stat .k {
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+  .stat .v {
+    font-family: var(--mono);
+    font-size: 26px;
+    font-variant-numeric: tabular-nums;
+    margin-top: 5px;
+    color: var(--ink);
+  }
+
+  /* Buttons */
+  button {
+    font-family: var(--sans);
+    cursor: pointer;
+    border: none;
+    border-radius: 12px;
+    transition: transform .08s ease, background .15s, border-color .15s, opacity .15s;
+  }
+  button:active { transform: scale(0.98); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .controls { display: flex; gap: 10px; }
+  .btn-main {
+    flex: 1;
+    padding: 17px;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: #06121a;
+    background: var(--accent);
+  }
+  .btn-main.stop { background: var(--red); color: #1a0606; }
+  .btn-ghost {
+    padding: 17px 20px;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--ink-dim);
+    background: var(--panel);
+    border: 1px solid var(--panel-edge);
+  }
+
+  /* Calibration */
+  details.cal {
+    background: var(--panel);
+    border: 1px solid var(--panel-edge);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 15px 18px;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary .chev { color: var(--ink-faint); transition: transform .2s; }
+  details[open] summary .chev { transform: rotate(180deg); }
+  .cal-body {
+    padding: 4px 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    border-top: 1px solid var(--panel-edge);
+  }
+  .cal-note { font-size: 12.5px; line-height: 1.55; color: var(--ink-faint); }
+  .cal-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .cal-row label { font-size: 13px; color: var(--ink-dim); }
+  .offset-ctl { display: flex; align-items: center; gap: 10px; }
+  .offset-ctl button {
+    width: 40px; height: 40px;
+    font-size: 22px; font-weight: 600;
+    color: var(--ink);
+    background: #0b0f14;
+    border: 1px solid var(--panel-edge);
+    line-height: 1;
+  }
+  .offset-ctl .ov {
+    font-family: var(--mono);
+    font-size: 18px;
+    min-width: 74px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .quickcal { display: flex; gap: 10px; align-items: center; }
+  .quickcal input {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--mono);
+    font-size: 16px;
+    padding: 11px 12px;
+    color: var(--ink);
+    background: #0b0f14;
+    border: 1px solid var(--panel-edge);
+    border-radius: 10px;
+  }
+  .quickcal input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .quickcal button {
+    padding: 11px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #06121a;
+    background: var(--accent);
+    white-space: nowrap;
+  }
+
+  .msg {
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--amber);
+    text-align: center;
+    min-height: 18px;
+  }
+  .foot {
+    font-size: 11.5px;
+    line-height: 1.6;
+    color: var(--ink-faint);
+    text-align: center;
+  }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Decibel Meter</h1>
+    <div class="status" id="status"><span class="dot"></span><span id="statusText">idle</span></div>
+  </header>
+
+  <section class="readout">
+    <div><span class="value" id="value">--</span><span class="unit">dB</span></div>
+    <div class="zone-label" id="zone"></div>
+    <div class="meter"><div class="meter-fill" id="fill"></div></div>
+    <div class="ticks"><span>30</span><span>50</span><span>70</span><span>85</span><span>110</span></div>
+  </section>
+
+  <div class="stats">
+    <div class="stat"><div class="k">Min</div><div class="v" id="min">--</div></div>
+    <div class="stat"><div class="k">Avg</div><div class="v" id="avg">--</div></div>
+    <div class="stat"><div class="k">Max</div><div class="v" id="max">--</div></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn-main" id="toggle">Start</button>
+    <button class="btn-ghost" id="reset">Reset</button>
+  </div>
+
+  <div class="msg" id="msg"></div>
+
+  <details class="cal">
+    <summary>Calibration <span class="chev">▾</span></summary>
+    <div class="cal-body">
+      <p class="cal-note">
+        A phone mic isn't a lab instrument, so readings are relative until you calibrate.
+        To match a real meter: read a steady sound on a reference SPL meter (or another
+        phone app), type that number below while this app is running, and tap Set.
+      </p>
+      <div class="cal-row">
+        <label>Offset</label>
+        <div class="offset-ctl">
+          <button id="offMinus" aria-label="Decrease offset">−</button>
+          <span class="ov" id="offVal">+100.0</span>
+          <button id="offPlus" aria-label="Increase offset">+</button>
+        </div>
+      </div>
+      <div class="quickcal">
+        <input id="refInput" type="number" inputmode="decimal" placeholder="Reference reads… dB" />
+        <button id="setCal">Set</button>
+      </div>
+    </div>
+  </details>
+
+  <p class="foot">
+    Green safe · amber caution · red is ~85 dB+, where prolonged exposure can harm hearing.
+    Add to Home Screen for one-tap access.
+  </p>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var OFF_KEY = "dbmeter.offset";
+  var offset = parseFloat(localStorage.getItem(OFF_KEY));
+  if (!isFinite(offset)) offset = 100;
+
+  var els = {
+    value: document.getElementById("value"),
+    zone: document.getElementById("zone"),
+    fill: document.getElementById("fill"),
+    min: document.getElementById("min"),
+    avg: document.getElementById("avg"),
+    max: document.getElementById("max"),
+    toggle: document.getElementById("toggle"),
+    reset: document.getElementById("reset"),
+    msg: document.getElementById("msg"),
+    status: document.getElementById("status"),
+    statusText: document.getElementById("statusText"),
+    offVal: document.getElementById("offVal"),
+    offMinus: document.getElementById("offMinus"),
+    offPlus: document.getElementById("offPlus"),
+    refInput: document.getElementById("refInput"),
+    setCal: document.getElementById("setCal")
+  };
+
+  var running = false;
+  var audioCtx = null, analyser = null, source = null, stream = null, rafId = null;
+  var buf = null;
+
+  // stats (energy-domain average for a correct equivalent level)
+  var minDb = Infinity, maxDb = -Infinity, energySum = 0, energyCount = 0;
+  var display = null;          // smoothed instantaneous dBFS for the big readout
+  var lastRawDbfs = null;      // most recent raw dBFS (for quick-calibrate)
+  var lastPaint = 0;
+
+  function fmtOffset() {
+    els.offVal.textContent = (offset >= 0 ? "+" : "") + offset.toFixed(1);
+  }
+  function saveOffset() { localStorage.setItem(OFF_KEY, String(offset)); fmtOffset(); }
+
+  function zoneFor(db) {
+    if (db < 70) return { c: "var(--green)", t: "Quiet", label: "" };
+    if (db < 85) return { c: "var(--amber)", t: "Moderate", label: "" };
+    return { c: "var(--red)", t: "Loud — protect hearing", label: "" };
+  }
+
+  function paint(db) {
+    els.value.textContent = Math.round(db);
+    var z = zoneFor(db);
+    els.value.style.color = z.c;
+    els.value.style.textShadow = "0 0 24px " + z.c + "55";
+    els.zone.textContent = z.t;
+    els.zone.style.color = z.c;
+    var pct = Math.max(0, Math.min(100, ((db - 30) / (110 - 30)) * 100));
+    els.fill.style.width = pct + "%";
+    els.fill.style.background = z.c;
+  }
+
+  function loop() {
+    rafId = requestAnimationFrame(loop);
+    analyser.getFloatTimeDomainData(buf);
+
+    var sum = 0;
+    for (var i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+    var ms = sum / buf.length;          // mean square
+    if (ms <= 1e-12) ms = 1e-12;        // floor to avoid -Infinity
+    var dbfs = 10 * Math.log10(ms);     // = 20*log10(rms)
+    lastRawDbfs = dbfs;
+
+    var db = dbfs + offset;
+
+    // running stats from raw per-frame values
+    if (db < minDb) minDb = db;
+    if (db > maxDb) maxDb = db;
+    energySum += ms;
+    energyCount++;
+
+    // smoothed value for the headline number
+    display = (display === null) ? dbfs : display + (dbfs - display) * 0.25;
+
+    var now = performance.now();
+    if (now - lastPaint > 90) {
+      lastPaint = now;
+      paint(display + offset);
+      els.min.textContent = isFinite(minDb) ? Math.round(minDb) : "--";
+      els.max.textContent = isFinite(maxDb) ? Math.round(maxDb) : "--";
+      var avgDb = 10 * Math.log10(energySum / energyCount) + offset;
+      els.avg.textContent = isFinite(avgDb) ? Math.round(avgDb) : "--";
+    }
+  }
+
+  async function start() {
+    els.msg.textContent = "";
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: false,
+          autoGainControl: false,
+          noiseSuppression: false
+        }
+      });
+    } catch (err) {
+      els.msg.textContent = "Microphone blocked. Allow mic access for this page in Safari, then tap Start again.";
+      return;
+    }
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") { try { await audioCtx.resume(); } catch (e) {} }
+    source = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 2048;
+    buf = new Float32Array(analyser.fftSize);
+    source.connect(analyser);   // note: not connected to destination — no feedback
+
+    running = true;
+    els.toggle.textContent = "Stop";
+    els.toggle.classList.add("stop");
+    els.status.classList.add("live");
+    els.statusText.textContent = "live";
+    lastPaint = 0;
+    loop();
+  }
+
+  function stop() {
+    running = false;
+    if (rafId) cancelAnimationFrame(rafId);
+    if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+    if (audioCtx) { try { audioCtx.close(); } catch (e) {} }
+    stream = audioCtx = analyser = source = null;
+    els.toggle.textContent = "Start";
+    els.toggle.classList.remove("stop");
+    els.status.classList.remove("live");
+    els.statusText.textContent = "idle";
+  }
+
+  function resetStats() {
+    minDb = Infinity; maxDb = -Infinity; energySum = 0; energyCount = 0; display = null;
+    els.min.textContent = els.max.textContent = els.avg.textContent = "--";
+    if (!running) { els.value.textContent = "--"; els.value.style.color = ""; els.value.style.textShadow = ""; els.zone.textContent = ""; els.fill.style.width = "0%"; }
+  }
+
+  els.toggle.addEventListener("click", function () { running ? stop() : start(); });
+  els.reset.addEventListener("click", resetStats);
+
+  els.offMinus.addEventListener("click", function () { offset = Math.round((offset - 0.5) * 10) / 10; saveOffset(); });
+  els.offPlus.addEventListener("click", function () { offset = Math.round((offset + 0.5) * 10) / 10; saveOffset(); });
+
+  els.setCal.addEventListener("click", function () {
+    var known = parseFloat(els.refInput.value);
+    if (!isFinite(known)) { els.msg.textContent = "Enter the dB your reference meter shows, then tap Set."; return; }
+    if (lastRawDbfs === null) { els.msg.textContent = "Tap Start first so there's a live reading to calibrate against."; return; }
+    offset = Math.round((known - lastRawDbfs) * 10) / 10;
+    saveOffset();
+    els.refInput.value = "";
+    els.msg.textContent = "Calibrated — offset set to " + (offset >= 0 ? "+" : "") + offset.toFixed(1) + " dB.";
+  });
+
+  window.addEventListener("pagehide", function () { if (running) stop(); });
+
+  fmtOffset();
+})();
+</script>
